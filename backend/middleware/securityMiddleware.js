@@ -75,21 +75,31 @@ const enforceHttpsInProduction = (req, _res, next) => {
  */
 const CSRF_COOKIE_NAME = 'oh_csrf';
 
-const setCsrfCookie = (res) => {
+const getCsrfCookieOptions = () => {
   const isProduction = process.env.NODE_ENV === 'production';
   const secure = isProduction
     ? process.env.COOKIE_SECURE !== 'false'
     : process.env.COOKIE_SECURE === 'true';
-  const sameSite = process.env.COOKIE_SAME_SITE || 'lax';
-  const token = crypto.randomBytes(24).toString('hex');
-
-  res.cookie(CSRF_COOKIE_NAME, token, {
-    httpOnly: false, // Must be readable by same-origin SPA to echo in X-CSRF-Token
+  let sameSite = String(process.env.COOKIE_SAME_SITE || 'lax').toLowerCase();
+  if (sameSite === 'none' && !secure) {
+    sameSite = 'lax';
+  }
+  return {
+    httpOnly: false, // Readable on same-origin; also returned in JSON for cross-origin SPA memory
     secure,
     sameSite,
     path: '/',
-  });
+  };
+};
+
+const setCsrfCookie = (res) => {
+  const token = crypto.randomBytes(24).toString('hex');
+  res.cookie(CSRF_COOKIE_NAME, token, getCsrfCookieOptions());
   return token;
+};
+
+const clearCsrfCookie = (res) => {
+  res.clearCookie(CSRF_COOKIE_NAME, getCsrfCookieOptions());
 };
 
 const safeEqual = (a, b) => {
@@ -169,6 +179,7 @@ module.exports = {
   sanitizeNoSql,
   enforceHttpsInProduction,
   setCsrfCookie,
+  clearCsrfCookie,
   csrfGuard,
   verifyCronSecret,
 };

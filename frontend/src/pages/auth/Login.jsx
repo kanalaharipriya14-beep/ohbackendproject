@@ -128,14 +128,14 @@ const Login = () => {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
+              <form onSubmit={handleSubmit(onSubmit)} autoComplete="off" className="mt-6 space-y-4">
                 <Input
                   label="Email Address"
                   type="email"
                   icon={Mail}
                   required
                   placeholder="you@example.com"
-                  autoComplete="email"
+                  autoComplete="off"
                   error={errors.email?.message}
                   {...register('email', {
                     required: 'Email is required',
@@ -149,7 +149,7 @@ const Login = () => {
                   icon={Lock}
                   required
                   placeholder="Enter your password"
-                  autoComplete="current-password"
+                  autoComplete="new-password"
                   error={errors.password?.message}
                   rightElement={
                     <button

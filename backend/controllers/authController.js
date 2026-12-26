@@ -6,7 +6,7 @@ const SavedOpportunity = require('../models/SavedOpportunity');
 const Notification = require('../models/Notification');
 const ApiError = require('../utils/ApiError');
 const { generateToken, setAuthCookie, clearAuthCookie } = require('../utils/generateToken');
-const { setCsrfCookie, CSRF_COOKIE_NAME } = require('../middleware/securityMiddleware');
+const { setCsrfCookie, clearCsrfCookie, CSRF_COOKIE_NAME } = require('../middleware/securityMiddleware');
 const { isEmailConfigured, sendPasswordResetEmail } = require('../services/emailService');
 const { createNotification, notifyAdmins } = require('../services/notificationService');
 
@@ -100,7 +100,7 @@ const register = async (req, res, next) => {
     // Issue JWT inside an HttpOnly cookie + paired CSRF token cookie
     const token = generateToken(newUser._id, newUser.role);
     setAuthCookie(res, token, true);
-    setCsrfCookie(res);
+    const csrfToken = setCsrfCookie(res);
 
     await createNotification({
       user: newUser._id,
@@ -128,6 +128,7 @@ const register = async (req, res, next) => {
           : 'Student account created successfully.',
       data: {
         user: buildSafeUserPayload(newUser),
+        csrfToken,
       },
     });
   } catch (error) {
@@ -164,13 +165,14 @@ const login = async (req, res, next) => {
 
     const token = generateToken(existingUser._id, existingUser.role);
     setAuthCookie(res, token, Boolean(rememberMe));
-    setCsrfCookie(res);
+    const csrfToken = setCsrfCookie(res);
 
     return res.status(200).json({
       success: true,
       message: 'Logged in successfully.',
       data: {
         user: buildSafeUserPayload(existingUser),
+        csrfToken,
       },
     });
   } catch (error) {
@@ -185,7 +187,7 @@ const login = async (req, res, next) => {
 const logout = async (_req, res, next) => {
   try {
     clearAuthCookie(res);
-    res.clearCookie(CSRF_COOKIE_NAME, { path: '/' });
+    clearCsrfCookie(res);
     return res.status(200).json({
       success: true,
       message: 'Logged out successfully.',
@@ -207,9 +209,7 @@ const getMe = async (req, res, next) => {
       return next(new ApiError(404, 'User not found.'));
     }
 
-    if (!req.cookies?.[CSRF_COOKIE_NAME]) {
-      setCsrfCookie(res);
-    }
+    const csrfToken = req.cookies?.[CSRF_COOKIE_NAME] || setCsrfCookie(res);
 
     const unreadNotifications = await Notification.countDocuments({
       user: currentUser._id,
@@ -262,7 +262,7 @@ const getMe = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: 'Current user fetched successfully.',
-      data: { user: userPayload },
+      data: { user: userPayload, csrfToken },
     });
   } catch (error) {
     return next(error);

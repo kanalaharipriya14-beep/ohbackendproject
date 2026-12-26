@@ -3,6 +3,8 @@ import axios from 'axios';
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 let unauthorizedHandler = null;
+// Keep CSRF token in JS memory so cross-origin deployments (e.g. Vercel -> Render) work cleanly
+let memoryCsrfToken = '';
 
 export const setUnauthorizedHandler = (handler) => {
   unauthorizedHandler = handler;
@@ -23,11 +25,11 @@ const api = axios.create({
   timeout: 20000,
 });
 
-// Attach double-submit CSRF token on state-changing requests
+// Attach double-submit CSRF token on state-changing requests (memory token first, cookie fallback)
 api.interceptors.request.use((config) => {
   const method = String(config.method || 'get').toLowerCase();
   if (['post', 'put', 'patch', 'delete'].includes(method)) {
-    const csrfToken = readCookie('oh_csrf');
+    const csrfToken = memoryCsrfToken || readCookie('oh_csrf');
     if (csrfToken) {
       config.headers['X-CSRF-Token'] = csrfToken;
     }
@@ -36,7 +38,17 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const reqUrl = String(response.config?.url || '');
+    const returnedCsrf = response.data?.data?.csrfToken;
+    if (returnedCsrf) {
+      memoryCsrfToken = returnedCsrf;
+    }
+    if (reqUrl.includes('/auth/logout')) {
+      memoryCsrfToken = '';
+    }
+    return response;
+  },
   (error) => {
     const status = error.response?.status;
     const reqUrl = String(error.config?.url || '');
@@ -56,6 +68,7 @@ api.interceptors.response.use(
       reqUrl.includes('/auth/reset-password');
 
     if (status === 401 && !isAuthProbe && typeof unauthorizedHandler === 'function') {
+      memoryCsrfToken = '';
       unauthorizedHandler();
     }
 
